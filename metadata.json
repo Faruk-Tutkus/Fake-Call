@@ -1,0 +1,6 @@
+{
+  "name": "Sahte Arama — Fake Call Studio",
+  "description": "Android ConnectionService ve TelecomManager köprü mimarisine hazır, iOS ve Android temalı sahte gelen arama ve ses simülasyonu mobil uygulaması.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
