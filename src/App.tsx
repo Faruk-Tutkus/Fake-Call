@@ -1,12 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { PluginListenerHandle } from '@capacitor/core';
-import { FakeCall } from './plugins/FakeCallPlugin';
-import type {
-  CallStatus,
-  CallerProfile,
-  RingtoneId,
-  VoiceScenarioId,
-} from './types/call';
+import { Capacitor, type PluginListenerHandle } from '@capacitor/core';
+import { App as CapacitorApp } from '@capacitor/app';
+import { FakeCall, minimizeAppToBackground } from './plugins/FakeCallPlugin';
+import type { CallStatus, CallerProfile } from './types/call';
 import { callAudio } from './utils/audio';
 import { validateCallOptions } from './utils/callHelpers';
 import { SetupDashboard } from './components/SetupDashboard';
@@ -23,17 +19,13 @@ const DEFAULT_CALLER: CallerProfile = {
 export default function App() {
   const [caller, setCaller] = useState<CallerProfile>({ ...DEFAULT_CALLER });
   const [delaySeconds, setDelaySeconds] = useState<number>(15);
-  const [ringtoneId, setRingtoneId] = useState<RingtoneId>('classic');
-  const [voiceScenarioId, setVoiceScenarioId] =
-    useState<VoiceScenarioId>('urgent_meeting');
   const [vibrate, setVibrate] = useState<boolean>(true);
 
   const [callStatus, setCallStatus] = useState<CallStatus>('idle');
   const [activeCallId, setActiveCallId] = useState<string | null>(null);
   const [triggerTimestamp, setTriggerTimestamp] = useState<number>(0);
+  const [appBackgrounded, setAppBackgrounded] = useState<boolean>(false);
 
-  const [previewingRingtoneId, setPreviewingRingtoneId] =
-    useState<RingtoneId | null>(null);
   const [validationErrors, setValidationErrors] = useState<{
     name?: string;
     number?: string;
@@ -50,8 +42,6 @@ export default function App() {
         if (!mounted) return;
         setActiveCallId(event.callId);
         setCallStatus('ringing');
-        setPreviewingRingtoneId(null);
-        callAudio.startRingtone(event.ringtoneId);
         callAudio.startVibrationLoop(event.vibrate);
       });
 
@@ -60,10 +50,27 @@ export default function App() {
         callAudio.stopAll();
         setActiveCallId(null);
         setCallStatus('idle');
+        setAppBackgrounded(false);
         setStatusNotice('Arama durduruldu.');
       });
 
-      handles.push(ringHandle, endHandle);
+      const minimizeHandle = await FakeCall.addListener('appMinimized', () => {
+        if (!mounted) return;
+        setAppBackgrounded(true);
+      });
+
+      handles.push(ringHandle, endHandle, minimizeHandle);
+
+      if (Capacitor.isNativePlatform()) {
+        const appStateHandle = await CapacitorApp.addListener(
+          'appStateChange',
+          ({ isActive }) => {
+            if (!mounted) return;
+            setAppBackgrounded(!isActive);
+          }
+        );
+        handles.push(appStateHandle);
+      }
     };
 
     void setupListeners();
@@ -91,22 +98,6 @@ export default function App() {
     setValidationErrors((prev) => ({ ...prev, delaySeconds: undefined }));
   }, []);
 
-  const handleTogglePreviewRingtone = useCallback(
-    (id: RingtoneId) => {
-      callAudio.triggerTapHaptic();
-      if (previewingRingtoneId === id) {
-        callAudio.stopPreview();
-        setPreviewingRingtoneId(null);
-        return;
-      }
-      setPreviewingRingtoneId(id);
-      callAudio.previewRingtone(id, () => {
-        setPreviewingRingtoneId((current) => (current === id ? null : current));
-      });
-    },
-    [previewingRingtoneId]
-  );
-
   const handleStartOrSchedule = useCallback(async () => {
     const check = validateCallOptions(caller, delaySeconds);
     if (!check.valid) {
@@ -115,30 +106,35 @@ export default function App() {
     }
 
     callAudio.stopAll();
-    setPreviewingRingtoneId(null);
     setValidationErrors({});
     setStatusNotice(null);
     callAudio.triggerTapHaptic();
 
+    const shouldMinimize = delaySeconds > 0;
+
     const result = await FakeCall.scheduleCall({
       caller,
       delaySeconds,
-      ringtoneId,
-      voiceScenarioId,
       vibrate,
+      minimizeOnSchedule: shouldMinimize,
     });
 
     setActiveCallId(result.callId);
     setTriggerTimestamp(result.triggerTimestamp);
 
-    if (delaySeconds > 0) {
+    if (shouldMinimize) {
       setCallStatus('scheduled');
+      const minimizeResult = await minimizeAppToBackground();
+      if (minimizeResult.minimized) {
+        setAppBackgrounded(true);
+      }
     }
-  }, [caller, delaySeconds, ringtoneId, voiceScenarioId, vibrate]);
+  }, [caller, delaySeconds, vibrate]);
 
   const handleCancelOrStop = useCallback(async () => {
     callAudio.triggerTapHaptic();
     callAudio.stopAll();
+    setAppBackgrounded(false);
 
     if (callStatus === 'scheduled') {
       await FakeCall.cancelCall(
@@ -146,7 +142,7 @@ export default function App() {
       );
       setActiveCallId(null);
       setCallStatus('idle');
-      setStatusNotice('Zamanlanmış arama iptal edildi.');
+      setStatusNotice('Planlanmış arama iptal edildi.');
       return;
     }
 
@@ -175,27 +171,25 @@ export default function App() {
   }, [callStatus, handleStartOrSchedule, handleCancelOrStop]);
 
   return (
-    <div data-call-status={callStatus}>
+    <div
+      data-call-status={callStatus}
+      data-app-backgrounded={appBackgrounded ? 'true' : 'false'}
+    >
       <SetupDashboard
         caller={caller}
         delaySeconds={delaySeconds}
-        ringtoneId={ringtoneId}
-        voiceScenarioId={voiceScenarioId}
         vibrate={vibrate}
         callStatus={callStatus}
         triggerTimestamp={triggerTimestamp}
-        previewingRingtoneId={previewingRingtoneId}
+        appBackgrounded={appBackgrounded}
         validationErrors={validationErrors}
         statusNotice={statusNotice}
         onUpdateCaller={handleUpdateCaller}
         onChangeDelay={handleChangeDelay}
-        onChangeRingtone={setRingtoneId}
-        onTogglePreviewRingtone={handleTogglePreviewRingtone}
         onToggleVibrate={() => {
           callAudio.triggerTapHaptic();
           setVibrate((v) => !v);
         }}
-        onChangeVoiceScenario={setVoiceScenarioId}
         onStartOrSchedule={handleStartOrSchedule}
         onCancelOrStop={handleCancelOrStop}
       />

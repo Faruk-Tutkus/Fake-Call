@@ -1,13 +1,17 @@
 import {
+  Capacitor,
   registerPlugin,
   WebPlugin,
   type PluginListenerHandle,
 } from '@capacitor/core';
+import { App as CapacitorApp } from '@capacitor/app';
 import type {
+  AppMinimizedEvent,
   AudioRoute,
   CallAnsweredEvent,
   CallEndedEvent,
   CallRingingEvent,
+  MinimizeAppResult,
   PermissionStatus,
   ScheduleCallOptions,
   ScheduleCallResult,
@@ -59,7 +63,7 @@ export interface FakeCallPlugin {
    *
    * Native Android mapping:
    * - Invokes `Connection.setActive()` inside `FakeCallConnectionService`
-   * - Stops `Ringtone` / `Vibrator` service and starts earpiece/speaker voice playback
+   * - Stops `Ringtone` / `Vibrator` service on answer (silent line, no bot audio)
    */
   answerCall(): Promise<void>;
 
@@ -80,6 +84,14 @@ export interface FakeCallPlugin {
    * - Updates `AudioManager.setMicrophoneMute(route === 'mute')`
    */
   setAudioRoute(options: { route: AudioRoute }): Promise<void>;
+
+  /**
+   * Moves the app task to the background so the scheduled native call can arrive naturally.
+   *
+   * Native Android mapping:
+   * - Calls `activity.moveTaskToBack(true)` (equivalent to `@capacitor/app` `App.minimizeApp()`)
+   */
+  minimizeApp(): Promise<MinimizeAppResult>;
 
   /**
    * Fired when the scheduled timer expires and the call enters `ringing` state.
@@ -106,6 +118,14 @@ export interface FakeCallPlugin {
   addListener(
     eventName: 'callEnded',
     listenerFunc: (event: CallEndedEvent) => void
+  ): Promise<PluginListenerHandle>;
+
+  /**
+   * Fired when the app is sent to the background after scheduling a call.
+   */
+  addListener(
+    eventName: 'appMinimized',
+    listenerFunc: (event: AppMinimizedEvent) => void
   ): Promise<PluginListenerHandle>;
 
   removeAllListeners(): Promise<void>;
@@ -192,8 +212,6 @@ export class FakeCallWeb extends WebPlugin implements FakeCallPlugin {
       const payload: CallRingingEvent = {
         callId,
         caller: this.pendingOptions.caller,
-        ringtoneId: this.pendingOptions.ringtoneId,
-        voiceScenarioId: this.pendingOptions.voiceScenarioId,
         vibrate: this.pendingOptions.vibrate,
       };
       this.notifyListeners('callRinging', payload);
@@ -266,6 +284,19 @@ export class FakeCallWeb extends WebPlugin implements FakeCallPlugin {
     // native Android maps this to Connection.setAudioRoute / AudioManager.
   }
 
+  async minimizeApp(): Promise<MinimizeAppResult> {
+    const result: MinimizeAppResult = {
+      minimized: true,
+      method: 'web-fallback',
+    };
+    this.notifyListeners('appMinimized', {
+      minimizedAt: Date.now(),
+      callId: this.activeCallId ?? undefined,
+      method: 'web-fallback',
+    });
+    return result;
+  }
+
   private clearTimers(): void {
     if (this.timerId !== null) {
       window.clearTimeout(this.timerId);
@@ -281,3 +312,27 @@ export class FakeCallWeb extends WebPlugin implements FakeCallPlugin {
 export const FakeCall = registerPlugin<FakeCallPlugin>('FakeCall', {
   web: () => new FakeCallWeb(),
 });
+
+/**
+ * Sends the Capacitor app to the background after scheduling a call.
+ *
+ * - On native Android (Capacitor): invokes `@capacitor/app`'s `App.minimizeApp()`,
+ *   which executes `Activity.moveTaskToBack(true)`, falling back to `FakeCall.minimizeApp()`.
+ * - On web preview: calls `FakeCall.minimizeApp()` web fallback cleanly without throwing.
+ */
+export async function minimizeAppToBackground(): Promise<MinimizeAppResult> {
+  if (Capacitor.isNativePlatform()) {
+    try {
+      await CapacitorApp.minimizeApp();
+      return { minimized: true, method: 'capacitor-app' };
+    } catch {
+      try {
+        return await FakeCall.minimizeApp();
+      } catch {
+        return { minimized: false, method: 'native-plugin' };
+      }
+    }
+  }
+
+  return FakeCall.minimizeApp();
+}

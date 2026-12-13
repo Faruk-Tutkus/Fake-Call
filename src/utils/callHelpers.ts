@@ -128,6 +128,7 @@ export function normalizeScheduleOptions(
   return {
     ...options,
     delaySeconds: Math.max(0, Math.min(3600, Math.round(options.delaySeconds))),
+    minimizeOnSchedule: options.minimizeOnSchedule ?? true,
     caller: {
       ...options.caller,
       name: options.caller.name.trim(),

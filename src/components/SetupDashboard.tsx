@@ -1,37 +1,16 @@
 import { useEffect, useState } from 'react';
-import {
-  BellRing,
-  Clock,
-  Phone,
-  Play,
-  Square,
-  Vibrate,
-  Volume2,
-  X,
-} from 'lucide-react';
-import type {
-  CallStatus,
-  CallerProfile,
-  RingtoneId,
-  VoiceScenarioId,
-} from '../types/call';
-import {
-  CALLER_LABELS,
-  DELAY_PRESETS,
-  RINGTONE_OPTIONS,
-  VOICE_SCENARIOS,
-} from '../data/presets';
+import { Clock, Phone, Vibrate, X } from 'lucide-react';
+import type { CallStatus, CallerProfile } from '../types/call';
+import { CALLER_LABELS, DELAY_PRESETS } from '../data/presets';
 import { formatDuration, formatTurkishPhone } from '../utils/callHelpers';
 
 interface SetupDashboardProps {
   caller: CallerProfile;
   delaySeconds: number;
-  ringtoneId: RingtoneId;
-  voiceScenarioId: VoiceScenarioId;
   vibrate: boolean;
   callStatus: CallStatus;
   triggerTimestamp: number;
-  previewingRingtoneId: RingtoneId | null;
+  appBackgrounded: boolean;
   validationErrors: {
     name?: string;
     number?: string;
@@ -40,10 +19,7 @@ interface SetupDashboardProps {
   statusNotice: string | null;
   onUpdateCaller: (patch: Partial<CallerProfile>) => void;
   onChangeDelay: (seconds: number) => void;
-  onChangeRingtone: (id: RingtoneId) => void;
-  onTogglePreviewRingtone: (id: RingtoneId) => void;
   onToggleVibrate: () => void;
-  onChangeVoiceScenario: (id: VoiceScenarioId) => void;
   onStartOrSchedule: () => void;
   onCancelOrStop: () => void;
 }
@@ -51,20 +27,15 @@ interface SetupDashboardProps {
 export function SetupDashboard({
   caller,
   delaySeconds,
-  ringtoneId,
-  voiceScenarioId,
   vibrate,
   callStatus,
   triggerTimestamp,
-  previewingRingtoneId,
+  appBackgrounded,
   validationErrors,
   statusNotice,
   onUpdateCaller,
   onChangeDelay,
-  onChangeRingtone,
-  onTogglePreviewRingtone,
   onToggleVibrate,
-  onChangeVoiceScenario,
   onStartOrSchedule,
   onCancelOrStop,
 }: SetupDashboardProps) {
@@ -108,7 +79,7 @@ export function SetupDashboard({
 
   const isRunning = callStatus === 'scheduled' || callStatus === 'ringing';
   const ctaLabel =
-    delaySeconds === 0 ? 'Aramayı Başlat' : 'Aramayı Zamanla';
+    delaySeconds === 0 ? 'Aramayı Başlat' : 'Aramayı Planla';
 
   return (
     <div className="min-h-screen bg-[#07080a] text-[#f4f4f6] flex flex-col">
@@ -128,16 +99,16 @@ export function SetupDashboard({
           </div>
 
           <span className="hidden sm:inline-flex items-center gap-1.5 text-[12px] text-[#9c9c9d]">
-            <span>Başlat</span>
+            <span>{delaySeconds === 0 ? 'Başlat' : 'Planla'}</span>
             <kbd className="keycap-glyph">⌘</kbd>
             <kbd className="keycap-glyph">↵</kbd>
           </span>
         </div>
       </header>
 
-      {/* Main Two-Section Workspace: ONLY Arayan Bilgileri + Zamanlama ve Ses Ayarları */}
+      {/* Main Two-Section Workspace: ONLY Arayan Bilgileri + Zamanlama Ayarları */}
       <main className="flex-1 max-w-[1120px] w-full mx-auto px-4 sm:px-6 pt-6 sm:pt-8 pb-28 lg:pb-12">
-        {/* Inline Schedule / Dispatch Status Bar (no fake call screen) */}
+        {/* Inline Schedule / Dispatch Status Bar */}
         {(isRunning || statusNotice) && (
           <div
             role="status"
@@ -156,11 +127,17 @@ export function SetupDashboard({
               >
                 {callStatus === 'scheduled' ? (
                   <>
-                    Arama zamanlandı:{' '}
+                    Arama planlandı:{' '}
                     <span className="tabular-figures font-semibold text-white">
                       {formatDuration(remainingSeconds)}
                     </span>{' '}
                     sonra ({caller.name})
+                    {appBackgrounded && (
+                      <span className="text-[#9c9c9d] font-normal">
+                        {' '}
+                        · Uygulama arka plana alındı
+                      </span>
+                    )}
                   </>
                 ) : callStatus === 'ringing' ? (
                   <>
@@ -192,7 +169,7 @@ export function SetupDashboard({
           {/* 1. Arayan Bilgileri */}
           <section
             aria-labelledby="caller-heading"
-            className="lg:col-span-5 rounded-[10px] bg-[#0d0d0d] border border-[#242728] p-5 sm:p-6 space-y-5"
+            className="lg:col-span-6 rounded-[10px] bg-[#0d0d0d] border border-[#242728] p-5 sm:p-6 space-y-5"
           >
             <h2
               id="caller-heading"
@@ -279,37 +256,18 @@ export function SetupDashboard({
                 </div>
               </div>
             </div>
-
-            {/* Desktop Primary CTA */}
-            <div className="hidden lg:block pt-3 border-t border-[#242728]">
-              <button
-                type="button"
-                onClick={onStartOrSchedule}
-                data-testid="desktop-start-call-btn"
-                className="w-full min-h-[44px] px-4 py-2.5 rounded-[8px] bg-white active:bg-[#e8e8e8] text-black font-medium text-[14px] tracking-[0.2px] flex items-center justify-between gap-3 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
-              >
-                <span className="flex items-center gap-2">
-                  <Phone className="w-4 h-4" />
-                  <span>{ctaLabel}</span>
-                </span>
-                <span className="flex items-center gap-1" aria-hidden="true">
-                  <kbd className="keycap-glyph-on-light">⌘</kbd>
-                  <kbd className="keycap-glyph-on-light">↵</kbd>
-                </span>
-              </button>
-            </div>
           </section>
 
-          {/* 2. Zamanlama ve Ses Ayarları */}
+          {/* 2. Zamanlama Ayarları */}
           <section
-            aria-labelledby="audio-schedule-heading"
-            className="lg:col-span-7 rounded-[10px] bg-[#0d0d0d] border border-[#242728] p-5 sm:p-6 space-y-6"
+            aria-labelledby="schedule-heading"
+            className="lg:col-span-6 rounded-[10px] bg-[#0d0d0d] border border-[#242728] p-5 sm:p-6 space-y-6"
           >
             <h2
-              id="audio-schedule-heading"
+              id="schedule-heading"
               className="text-[18px] font-medium tracking-[0.2px] text-[#f4f4f6]"
             >
-              Zamanlama ve Ses Ayarları
+              Zamanlama Ayarları
             </h2>
 
             {/* Delay Presets + Custom Input */}
@@ -348,7 +306,7 @@ export function SetupDashboard({
                 })}
               </div>
 
-              <div className="mt-3 flex items-center gap-3">
+              <div className="mt-4 flex items-center gap-3">
                 <label
                   htmlFor="custom-delay"
                   className="text-[13px] text-[#9c9c9d] whitespace-nowrap"
@@ -373,123 +331,61 @@ export function SetupDashboard({
               )}
             </div>
 
-            {/* Ringtone Selector + Test Play + Vibrate Toggle */}
-            <div className="space-y-3 pt-4 border-t border-[#242728]">
-              <div className="flex items-center justify-between">
-                <span className="text-[13px] font-medium tracking-[0.1px] text-[#cdcdcd] flex items-center gap-1.5">
-                  <BellRing className="w-3.5 h-3.5 text-[#9c9c9d]" />
-                  <span>Zil Sesi</span>
+            {/* Vibration Toggle */}
+            <div className="pt-4 border-t border-[#242728] flex items-center justify-between gap-4">
+              <span className="text-[13px] font-medium tracking-[0.1px] text-[#cdcdcd] flex items-center gap-2">
+                <Vibrate className="w-3.5 h-3.5 text-[#9c9c9d]" />
+                <span>Titreşim</span>
+              </span>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={vibrate}
+                aria-label="Titreşim"
+                onClick={onToggleVibrate}
+                data-testid="vibrate-toggle"
+                className="min-h-[40px] flex items-center gap-2.5 text-[13px] font-medium text-[#cdcdcd] hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30 rounded-[6px] px-1"
+              >
+                <span className="text-[12px] text-[#9c9c9d]">
+                  {vibrate ? 'Açık' : 'Kapalı'}
                 </span>
-
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={vibrate}
-                  onClick={onToggleVibrate}
-                  data-testid="vibrate-toggle"
-                  className="min-h-[40px] flex items-center gap-2.5 text-[13px] font-medium text-[#cdcdcd] hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30 rounded-[6px] px-1.5"
+                <span
+                  aria-hidden="true"
+                  className={`w-9 h-5 rounded-full p-0.5 transition-colors flex items-center border ${
+                    vibrate
+                      ? 'bg-white border-white'
+                      : 'bg-[#101111] border-[#242728]'
+                  }`}
                 >
-                  <Vibrate className="w-3.5 h-3.5 text-[#9c9c9d]" />
-                  <span>Titreşim</span>
                   <span
-                    aria-hidden="true"
-                    className={`w-9 h-5 rounded-full p-0.5 transition-colors flex items-center border ${
+                    className={`w-3.5 h-3.5 rounded-full transition-transform ${
                       vibrate
-                        ? 'bg-white border-white'
-                        : 'bg-[#101111] border-[#242728]'
+                        ? 'translate-x-4 bg-black'
+                        : 'translate-x-0 bg-[#6a6b6c]'
                     }`}
-                  >
-                    <span
-                      className={`w-3.5 h-3.5 rounded-full transition-transform ${
-                        vibrate
-                          ? 'translate-x-4 bg-black'
-                          : 'translate-x-0 bg-[#6a6b6c]'
-                      }`}
-                    />
-                  </span>
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {RINGTONE_OPTIONS.map((tone) => {
-                  const selected = ringtoneId === tone.id;
-                  const isPreviewing = previewingRingtoneId === tone.id;
-                  return (
-                    <div
-                      key={tone.id}
-                      className={`flex items-center justify-between rounded-[8px] border transition-colors ${
-                        selected
-                          ? 'bg-[#121212] border-white/20'
-                          : 'bg-[#07080a] border-[#242728]'
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => onChangeRingtone(tone.id)}
-                        className="flex-1 min-h-[48px] text-left px-3.5 py-2 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30 rounded-l-[8px]"
-                      >
-                        <p className="text-[13px] font-medium tracking-[0.2px] text-white">
-                          {tone.name}
-                        </p>
-                        <p className="text-[12px] text-[#9c9c9d] mt-0.5">
-                          {tone.detail}
-                        </p>
-                      </button>
-                      {tone.id !== 'silent' && (
-                        <button
-                          type="button"
-                          onClick={() => onTogglePreviewRingtone(tone.id)}
-                          aria-label={
-                            isPreviewing
-                              ? `${tone.name} önizlemesini durdur`
-                              : `${tone.name} zil sesini test et`
-                          }
-                          data-testid={`preview-ringtone-${tone.id}`}
-                          className="min-h-[40px] min-w-[40px] mr-1 rounded-[6px] flex items-center justify-center text-[#cdcdcd] hover:text-white hover:bg-[#18191a] transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30"
-                        >
-                          {isPreviewing ? (
-                            <Square className="w-3.5 h-3.5 fill-current text-white" />
-                          ) : (
-                            <Play className="w-3.5 h-3.5 fill-current" />
-                          )}
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
+                  />
+                </span>
+              </button>
             </div>
 
-            {/* Voice Scenario Selector */}
-            <div className="space-y-2.5 pt-4 border-t border-[#242728]">
-              <span className="text-[13px] font-medium tracking-[0.1px] text-[#cdcdcd] flex items-center gap-1.5">
-                <Volume2 className="w-3.5 h-3.5 text-[#9c9c9d]" />
-                <span>Cevaplandığında Çalınacak Ses Senaryosu</span>
-              </span>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {VOICE_SCENARIOS.map((scenario) => {
-                  const selected = voiceScenarioId === scenario.id;
-                  return (
-                    <button
-                      key={scenario.id}
-                      type="button"
-                      onClick={() => onChangeVoiceScenario(scenario.id)}
-                      className={`min-h-[52px] text-left rounded-[8px] border px-3.5 py-2.5 transition-colors focus-visible:outline-none focus-visible:border-white/30 ${
-                        selected
-                          ? 'bg-[#121212] border-white/20'
-                          : 'bg-[#07080a] border-[#242728] hover:bg-[#101111]'
-                      }`}
-                    >
-                      <p className="text-[13px] font-medium tracking-[0.2px] text-white">
-                        {scenario.name}
-                      </p>
-                      <p className="text-[12px] text-[#9c9c9d] mt-0.5 line-clamp-1">
-                        {scenario.description}
-                      </p>
-                    </button>
-                  );
-                })}
-              </div>
+            {/* Desktop Primary CTA */}
+            <div className="hidden lg:block pt-4 border-t border-[#242728]">
+              <button
+                type="button"
+                onClick={onStartOrSchedule}
+                data-testid="desktop-start-call-btn"
+                className="w-full min-h-[44px] px-4 py-2.5 rounded-[8px] bg-white active:bg-[#e8e8e8] text-black font-medium text-[14px] tracking-[0.2px] flex items-center justify-between gap-3 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+              >
+                <span className="flex items-center gap-2">
+                  <Phone className="w-4 h-4" />
+                  <span>{ctaLabel}</span>
+                </span>
+                <span className="flex items-center gap-1" aria-hidden="true">
+                  <kbd className="keycap-glyph-on-light">⌘</kbd>
+                  <kbd className="keycap-glyph-on-light">↵</kbd>
+                </span>
+              </button>
             </div>
           </section>
         </div>

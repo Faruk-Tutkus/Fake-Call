@@ -70,7 +70,7 @@ test('validateCallOptions rejects empty caller name, empty number, or out-of-ran
   assert.equal(valid.valid, true);
 });
 
-test('normalizeScheduleOptions trims strings and clamps delay', () => {
+test('normalizeScheduleOptions trims strings, clamps delay, and applies defaults', () => {
   const normalized = normalizeScheduleOptions({
     caller: {
       id: 'c1',
@@ -81,8 +81,6 @@ test('normalizeScheduleOptions trims strings and clamps delay', () => {
       theme: 'android',
     },
     delaySeconds: 14.6,
-    ringtoneId: 'digital',
-    voiceScenarioId: 'delivery',
     vibrate: true,
   });
 
@@ -90,4 +88,5 @@ test('normalizeScheduleOptions trims strings and clamps delay', () => {
   assert.equal(normalized.caller.name, 'Kurye');
   assert.equal(normalized.caller.number, '+90 555 111 22 33');
   assert.equal(normalized.caller.label, 'Mobil');
+  assert.equal(normalized.minimizeOnSchedule, true);
 });

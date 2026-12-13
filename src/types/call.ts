@@ -1,12 +1,6 @@
 export type CallTheme = 'android' | 'ios';
 export type AudioRoute = 'earpiece' | 'speaker' | 'mute';
 export type CallStatus = 'idle' | 'scheduled' | 'ringing' | 'active' | 'ended';
-export type RingtoneId = 'classic' | 'digital' | 'marimba' | 'silent';
-export type VoiceScenarioId =
-  | 'none'
-  | 'urgent_meeting'
-  | 'delivery'
-  | 'family_emergency';
 export type CallEndReason = 'rejected' | 'local' | 'timeout';
 
 export interface CallerProfile {
@@ -21,9 +15,8 @@ export interface CallerProfile {
 export interface ScheduleCallOptions {
   caller: CallerProfile;
   delaySeconds: number;
-  ringtoneId: RingtoneId;
-  voiceScenarioId: VoiceScenarioId;
   vibrate: boolean;
+  minimizeOnSchedule?: boolean;
 }
 
 export interface PermissionStatus {
@@ -36,11 +29,25 @@ export interface ScheduleCallResult {
   triggerTimestamp: number;
 }
 
+export type MinimizeMethod =
+  | 'capacitor-app'
+  | 'native-plugin'
+  | 'web-fallback';
+
+export interface MinimizeAppResult {
+  minimized: boolean;
+  method: MinimizeMethod;
+}
+
+export interface AppMinimizedEvent {
+  minimizedAt: number;
+  callId?: string;
+  method: MinimizeMethod;
+}
+
 export interface CallRingingEvent {
   callId: string;
   caller: CallerProfile;
-  ringtoneId: RingtoneId;
-  voiceScenarioId: VoiceScenarioId;
   vibrate: boolean;
 }
 
@@ -52,15 +59,4 @@ export interface CallAnsweredEvent {
 export interface CallEndedEvent {
   callId: string;
   reason: CallEndReason;
-}
-
-export interface QuickPreset {
-  id: string;
-  title: string;
-  subtitle: string;
-  caller: CallerProfile;
-  ringtoneId: RingtoneId;
-  voiceScenarioId: VoiceScenarioId;
-  vibrate: boolean;
-  defaultDelaySeconds: number;
 }
